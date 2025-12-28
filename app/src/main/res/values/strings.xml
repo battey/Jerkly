@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jerkly</string>
+    <string name="start_trip">Start Trip</string>
+    <string name="stop_trip">Stop Trip</string>
+    <string name="safety_disclaimer">For entertainment. Mount phone securely. Don\'t interact while driving.</string>
+    <string name="smoothness">Smoothness</string>
+    <string name="score">Score</string>
+    <string name="elapsed_time">Elapsed Time</string>
+    <string name="events">Events</string>
+    <string name="jerk">Jerk</string>
+    <string name="recent_events">Recent Events</string>
+</resources>
+
