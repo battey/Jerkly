@@ -30,6 +30,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun JerkyDetectorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    // Dynamic colors enabled - adapts to system wallpaper (Android 12+)
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {

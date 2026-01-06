@@ -20,8 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.jerkly.detector.processing.Event
-import com.jerkly.detector.processing.EventType
+import com.jerkly.detector.processing.TopJerkTracker
 import com.jerkly.detector.viewmodel.TripViewModel
 import com.jerkly.detector.viewmodel.UiState
 import java.util.concurrent.TimeUnit
@@ -46,293 +45,238 @@ fun MainScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Sensitivity Control (only show when not running)
-            if (!uiState.isRunning) {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Sensitivity",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "${uiState.sensitivity.toInt()}",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = "Lower = more lenient scoring. Higher = stricter scoring.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Slider(
-                            value = uiState.sensitivity.toFloat(),
-                            onValueChange = { viewModel.setSensitivity(it.toDouble()) },
-                            valueRange = 1f..10f,
-                            steps = 8, // 1, 2, 3, ..., 10
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "1 (Low)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "5 (Medium)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "10 (High)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
             // Start/Stop Button
-            Button(
-                onClick = {
-                    if (uiState.isRunning) {
-                        viewModel.stopTrip()
-                    } else {
-                        viewModel.startTrip()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.isRunning) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text(
-                    text = if (uiState.isRunning) "Stop Trip" else "Start Trip",
-                    fontSize = 18.sp
-                )
-            }
-
-            // Score Display
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            item {
+                Button(
+                    onClick = {
+                        if (uiState.isRunning) {
+                            viewModel.stopTrip()
+                        } else {
+                            viewModel.startTrip()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (uiState.isRunning) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
                 ) {
                     Text(
-                        text = "Score",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "${uiState.score.toInt()}",
-                        fontSize = 64.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            // Smoothness Meter
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "Smoothness",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = uiState.smoothness.toFloat(),
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${(uiState.smoothness * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (uiState.isRunning) "Stop Trip" else "Start Trip",
+                        fontSize = 18.sp
                     )
                 }
             }
 
             // Elapsed Time
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Elapsed Time",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = formatElapsedTime(uiState.elapsedSeconds),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            // Current Jerk RMS Display
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "Current Jerk RMS",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = String.format("%.2f m/s³", calculateJerkRms(uiState)),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Lower is smoother",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Average Acceleration Display
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "Average Acceleration",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = String.format("%.2f m/s²", uiState.averageAcceleration),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Trip average (gravity removed)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Recent Notable Jerks List (visualization only)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "Recent Notable Jerks",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (uiState.recentEvents.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No notable jerks yet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                items(uiState.recentEvents.reversed()) { event ->
-                                    EventItem(event, uiState.tripStartTimestampNs, uiState.elapsedSeconds)
-                                }
-                            }
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Elapsed Time",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = formatElapsedTime(uiState.elapsedSeconds),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
 
+            // Gravity calibration status
+            if (!uiState.isGravityCalibrated && uiState.isRunning) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Text(
+                            text = "Calibrating sensors...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Top 10 Longitudinal Jerks (Braking, Acceleration)
+            item {
+                JerkListSection(
+                    title = "Top 10 Longitudinal Jerks",
+                    subtitle = "Hard braking, jack-rabbit starts",
+                    jerks = uiState.topLongitudinalJerks,
+                    tripStartTimestampNs = uiState.tripStartTimestampNs,
+                    currentElapsedSeconds = uiState.elapsedSeconds
+                )
+            }
+
+            // Top 10 Lateral Jerks (Cornering)
+            item {
+                JerkListSection(
+                    title = "Top 10 Lateral Jerks",
+                    subtitle = "Hard cornering",
+                    jerks = uiState.topLateralJerks,
+                    tripStartTimestampNs = uiState.tripStartTimestampNs,
+                    currentElapsedSeconds = uiState.elapsedSeconds
+                )
+            }
+
+            // Top 10 Vertical Jerks (Potholes, Speed Bumps)
+            item {
+                JerkListSection(
+                    title = "Top 10 Vertical Jerks",
+                    subtitle = "Potholes, speed bumps",
+                    jerks = uiState.topVerticalJerks,
+                    tripStartTimestampNs = uiState.tripStartTimestampNs,
+                    currentElapsedSeconds = uiState.elapsedSeconds
+                )
+            }
+
             // Safety Disclaimer
-            Text(
-                text = "For entertainment. Mount phone securely. Don't interact while driving.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            item {
+                Text(
+                    text = "For entertainment. Mount phone securely. Don't interact while driving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
         }
     }
 
     // Help Dialog
     if (showHelpDialog) {
         HelpDialog(onDismiss = { showHelpDialog = false })
+    }
+}
+
+@Composable
+fun JerkListSection(
+    title: String,
+    subtitle: String,
+    jerks: List<TopJerkTracker.JerkEvent>,
+    tripStartTimestampNs: Long,
+    currentElapsedSeconds: Long
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            if (jerks.isEmpty()) {
+                Text(
+                    text = "No jerks detected yet",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            } else {
+                jerks.forEachIndexed { index, jerk ->
+                    JerkItem(
+                        rank = index + 1,
+                        jerk = jerk,
+                        tripStartTimestampNs = tripStartTimestampNs,
+                        currentElapsedSeconds = currentElapsedSeconds
+                    )
+                    if (index < jerks.size - 1) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun JerkItem(
+    rank: Int,
+    jerk: TopJerkTracker.JerkEvent,
+    tripStartTimestampNs: Long,
+    currentElapsedSeconds: Long
+) {
+    // Calculate event's elapsed time relative to trip start
+    val eventElapsedSeconds = if (tripStartTimestampNs > 0 && jerk.timestampNs > tripStartTimestampNs) {
+        (jerk.timestampNs - tripStartTimestampNs) / 1_000_000_000L
+    } else {
+        0L
+    }
+    // Calculate time offset (how long ago the event occurred)
+    val timeOffsetSeconds = currentElapsedSeconds - eventElapsedSeconds
+    // Clamp to reasonable range to avoid showing huge negative times
+    val clampedOffset = timeOffsetSeconds.coerceIn(0L, currentElapsedSeconds)
+    val timeOffset = formatRelativeTime(clampedOffset)
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "#$rank",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Column {
+                    Text(
+                        text = String.format("%.2f m/s³", jerk.magnitude),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "$timeOffset ago",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -363,28 +307,18 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 )
 
                 HelpItem(
-                    title = "Score",
-                    description = "Starts at 100. Reflects overall driving smoothness based on continuous jerk measurements. Higher is better. Score is calculated from jerk RMS, not discrete events."
+                    title = "Top 10 Longitudinal Jerks",
+                    description = "Largest forward/backward acceleration changes. Typically caused by hard braking or rapid acceleration (jack-rabbit starts)."
                 )
 
                 HelpItem(
-                    title = "Smoothness Meter",
-                    description = "Visual indicator of driving smoothness (0-100%). Based on the Root Mean Square (RMS) of jerk over the last 10 seconds. Higher is smoother."
+                    title = "Top 10 Lateral Jerks",
+                    description = "Largest left/right acceleration changes. Typically caused by hard cornering or lane changes."
                 )
 
                 HelpItem(
-                    title = "Sensitivity",
-                    description = "Controls how strict the scoring is. Lower values = more lenient (gentle movements penalized less). Higher values = stricter (gentle movements penalized more). Adjust before starting a trip."
-                )
-
-                HelpItem(
-                    title = "Current Jerk RMS",
-                    description = "The current Root Mean Square of jerk magnitude. Lower values indicate smoother driving. This is what the score is based on."
-                )
-
-                HelpItem(
-                    title = "Average Acceleration",
-                    description = "The average acceleration magnitude over the entire trip (gravity removed). Shows overall acceleration level during the trip."
+                    title = "Top 10 Vertical Jerks",
+                    description = "Largest vertical acceleration changes (up/down). Typically caused by potholes, speed bumps, or road imperfections."
                 )
 
                 HelpItem(
@@ -393,8 +327,8 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 )
 
                 HelpItem(
-                    title = "Recent Notable Jerks",
-                    description = "A visualization of notable jerks (above 10 m/s³) for reference. These are NOT used for scoring - the score is purely based on continuous jerk RMS."
+                    title = "How It Works",
+                    description = "The app uses your phone's motion sensors to detect acceleration changes (jerk) in three directions. It tracks the 10 largest events in each direction during your trip. Make sure your phone is securely mounted and oriented consistently for best results."
                 )
 
                 Button(
@@ -427,77 +361,6 @@ fun HelpItem(title: String, description: String) {
     }
 }
 
-@Composable
-fun EventBadge(label: String, count: Int) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = "$label:",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                text = "$count",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-fun EventItem(event: Event, tripStartTimestampNs: Long, currentElapsedSeconds: Long) {
-    // Calculate event's elapsed time relative to trip start
-    // Both timestamps should be System.nanoTime() values, so this should work correctly
-    val eventElapsedSeconds = if (tripStartTimestampNs > 0 && event.timestampNs > tripStartTimestampNs) {
-        (event.timestampNs - tripStartTimestampNs) / 1_000_000_000L
-    } else {
-        0L
-    }
-    // Calculate time offset (how long ago the event occurred)
-    val timeOffsetSeconds = currentElapsedSeconds - eventElapsedSeconds
-    // Clamp to reasonable range to avoid showing huge negative times
-    val clampedOffset = timeOffsetSeconds.coerceIn(0L, currentElapsedSeconds)
-    val timeOffset = formatElapsedTime(clampedOffset)
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = event.type.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "$timeOffset ago",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = String.format("%.1f", event.severity),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
 fun formatElapsedTime(seconds: Long): String {
     val minutes = TimeUnit.SECONDS.toMinutes(seconds)
     val secs = seconds % 60
@@ -505,12 +368,18 @@ fun formatElapsedTime(seconds: Long): String {
 }
 
 /**
- * Calculate current jerk RMS from smoothness value
- * smoothness = 1 / (1 + jerkRms / 2.0)
- * So: jerkRms = 2.0 * (1 / smoothness - 1)
+ * Format relative time in a human-readable format like "30 s ago", "5 m ago", "2 h ago"
  */
-fun calculateJerkRms(uiState: UiState): Double {
-    if (uiState.smoothness <= 0.0) return Double.MAX_VALUE
-    return 2.0 * (1.0 / uiState.smoothness - 1.0)
+fun formatRelativeTime(seconds: Long): String {
+    when {
+        seconds < 60 -> return "$seconds s"
+        seconds < 3600 -> {
+            val minutes = TimeUnit.SECONDS.toMinutes(seconds)
+            return "$minutes m"
+        }
+        else -> {
+            val hours = TimeUnit.SECONDS.toHours(seconds)
+            return "$hours h"
+        }
+    }
 }
-

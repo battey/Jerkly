@@ -3,11 +3,11 @@ package com.jerkly.detector.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.jerkly.detector.processing.MotionProcessor
-import com.jerkly.detector.processing.TripStats
+import com.jerkly.detector.processing.CoordinateTransformer
+import com.jerkly.detector.processing.DirectionalJerkProcessor
+import com.jerkly.detector.processing.TopJerkTracker
 import com.jerkly.detector.sensors.SensorRepository
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,8 +16,9 @@ import kotlinx.coroutines.launch
 
 class TripViewModel(application: Application) : AndroidViewModel(application) {
     private val sensorRepository = SensorRepository(application)
-    private val motionProcessor = MotionProcessor()
-    private val tripStats = TripStats()
+    private val coordinateTransformer = CoordinateTransformer()
+    private val directionalJerkProcessor = DirectionalJerkProcessor()
+    private val topJerkTracker = TopJerkTracker()
 
     private val _uiState = MutableStateFlow(UiState.initial())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -33,19 +34,27 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isRunning) return
 
         // Reset all processors
-        motionProcessor.reset()
-        tripStats.reset()
+        coordinateTransformer.updateGravity(0f, 0f, 0f) // Reset
+        directionalJerkProcessor.reset()
+        topJerkTracker.reset()
 
         val startTime = System.nanoTime()
-        tripStats.startTrip(startTime)
         lastUpdateTimestamp = startTime
 
-        _uiState.update { it.copy(isRunning = true) }
+        _uiState.update { 
+            it.copy(
+                isRunning = true, 
+                tripStartTimestampNs = startTime,
+                topVerticalJerks = emptyList(),
+                topLongitudinalJerks = emptyList(),
+                topLateralJerks = emptyList()
+            ) 
+        }
 
         // Start processing sensor flow
         processingJob = viewModelScope.launch {
-            sensorRepository.getSensorFlow().collect { sample ->
-                processSample(sample)
+            sensorRepository.getSensorFlow().collect { sensorData ->
+                processSample(sensorData)
             }
         }
     }
@@ -63,68 +72,60 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Update sensitivity setting
-     */
-    fun setSensitivity(sensitivity: Double) {
-        _uiState.update { it.copy(sensitivity = sensitivity.coerceIn(1.0, 10.0)) }
-    }
-
-    /**
      * Process a sensor sample
      */
-    private fun processSample(sample: com.jerkly.detector.sensors.SensorSample) {
-        // Process motion to get jerk
-        val jerkResult = motionProcessor.process(sample)
+    private fun processSample(sensorData: SensorRepository.SensorData) {
+        // Update gravity
+        coordinateTransformer.updateGravity(
+            sensorData.gravityX,
+            sensorData.gravityY,
+            sensorData.gravityZ
+        )
 
-        // Throttle UI updates to ~10Hz
-        val currentTime = System.nanoTime()
-        
-        // Record jerk sample for visualization (not used for scoring)
-        tripStats.recordJerkSample(currentTime, jerkResult.jerkMag)
-        
-        // Record acceleration for average calculation
-        tripStats.recordAcceleration(sample.aMag)
+        // Transform acceleration to car coordinates
+        val (vertical, longitudinal, lateral) = coordinateTransformer.transformAcceleration(
+            sensorData.sample.ax.toFloat(),
+            sensorData.sample.ay.toFloat(),
+            sensorData.sample.az.toFloat()
+        )
 
-        val timeSinceLastUpdate = (currentTime - lastUpdateTimestamp) / 1_000_000L
+        // Use current time for consistent timestamp reference (System.nanoTime())
+        val currentTimeNs = System.nanoTime()
+
+        // Calculate jerk in each direction
+        val jerk = directionalJerkProcessor.process(
+            vertical,
+            longitudinal,
+            lateral,
+            currentTimeNs
+        )
+
+        // Track top jerks with consistent timestamp
+        topJerkTracker.recordJerk(jerk, currentTimeNs)
+
+        // Throttle UI updates
+        val timeSinceLastUpdate = (currentTimeNs - lastUpdateTimestamp) / 1_000_000L
         if (timeSinceLastUpdate >= uiUpdateThrottleMs) {
-            // Use System.nanoTime() for elapsed time calculation (consistent with startTimestampNs)
-            updateUiState(currentTime, jerkResult.jerkRms)
-            lastUpdateTimestamp = currentTime
+            updateUiState(currentTimeNs)
+            lastUpdateTimestamp = currentTimeNs
         }
     }
 
     /**
      * Update UI state from current trip stats
      */
-    private fun updateUiState(currentTimestampNs: Long, jerkRms: Double) {
-        val elapsedSeconds = tripStats.getElapsedSeconds(currentTimestampNs)
-        val sensitivity = _uiState.value.sensitivity
-        val score = tripStats.getScore(currentTimestampNs, jerkRms, sensitivity)
-
-        // Map jerkRms to smoothness (0..1): smoothness = 1 / (1 + jerkRms / 2.0)
-        val smoothness = 1.0 / (1.0 + jerkRms / 2.0)
-
-        // Convert recent jerk samples to events for visualization
-        val recentJerkSamples = tripStats.getRecentJerkSamples()
-        val recentEvents = recentJerkSamples.map { (timestamp, magnitude) ->
-            com.jerkly.detector.processing.Event(
-                type = com.jerkly.detector.processing.EventType.JERK,
-                timestampNs = timestamp,
-                severity = magnitude
-            )
-        }
-
-        val averageAccel = tripStats.getAverageAcceleration()
+    private fun updateUiState(currentTimestampNs: Long) {
+        val elapsedSeconds = if (_uiState.value.tripStartTimestampNs > 0) {
+            (currentTimestampNs - _uiState.value.tripStartTimestampNs) / 1_000_000_000L
+        } else 0L
 
         _uiState.update { state ->
             state.copy(
-                score = score,
-                smoothness = smoothness.coerceIn(0.0, 1.0),
                 elapsedSeconds = elapsedSeconds,
-                eventCounts = emptyMap(), // No event counts in continuous mode
-                recentEvents = recentEvents,
-                tripStartTimestampNs = tripStats.getStartTimestampNs(),
-                averageAcceleration = averageAccel
+                topVerticalJerks = topJerkTracker.getTopVertical(),
+                topLongitudinalJerks = topJerkTracker.getTopLongitudinal(),
+                topLateralJerks = topJerkTracker.getTopLateral(),
+                isGravityCalibrated = coordinateTransformer.isCalibrated()
             )
         }
     }
