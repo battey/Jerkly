@@ -208,25 +208,24 @@ fun OrientationSelector(
             )
             Spacer(modifier = Modifier.height(12.dp))
             
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SegmentedButton(
+                FilterChip(
                     selected = selectedOrientation == PhoneOrientation.VERTICAL,
                     onClick = { onOrientationSelected(PhoneOrientation.VERTICAL) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    enabled = enabled
-                ) {
-                    Text("Vertical")
-                }
-                SegmentedButton(
+                    label = { Text("Vertical") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
                     selected = selectedOrientation == PhoneOrientation.HORIZONTAL,
                     onClick = { onOrientationSelected(PhoneOrientation.HORIZONTAL) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    enabled = enabled
-                ) {
-                    Text("Horizontal")
-                }
+                    label = { Text("Horizontal") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
             }
             
             Spacer(modifier = Modifier.height(8.dp))
