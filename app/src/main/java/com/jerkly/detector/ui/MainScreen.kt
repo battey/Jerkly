@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.jerkly.detector.processing.PhoneOrientation
 import com.jerkly.detector.processing.TopJerkTracker
 import com.jerkly.detector.viewmodel.TripViewModel
 import com.jerkly.detector.viewmodel.UiState
@@ -52,6 +53,15 @@ fun MainScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Orientation Selector
+            item {
+                OrientationSelector(
+                    selectedOrientation = uiState.phoneOrientation,
+                    onOrientationSelected = { viewModel.setPhoneOrientation(it) },
+                    enabled = !uiState.isRunning
+                )
+            }
+
             // Start/Stop Button
             item {
                 Button(
@@ -168,6 +178,69 @@ fun MainScreen(
     // Help Dialog
     if (showHelpDialog) {
         HelpDialog(onDismiss = { showHelpDialog = false })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrientationSelector(
+    selectedOrientation: PhoneOrientation,
+    onOrientationSelected: (PhoneOrientation) -> Unit,
+    enabled: Boolean
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Phone Orientation",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "How is your phone mounted?",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SegmentedButton(
+                    selected = selectedOrientation == PhoneOrientation.VERTICAL,
+                    onClick = { onOrientationSelected(PhoneOrientation.VERTICAL) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    enabled = enabled
+                ) {
+                    Text("Vertical")
+                }
+                SegmentedButton(
+                    selected = selectedOrientation == PhoneOrientation.HORIZONTAL,
+                    onClick = { onOrientationSelected(PhoneOrientation.HORIZONTAL) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    enabled = enabled
+                ) {
+                    Text("Horizontal")
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = when (selectedOrientation) {
+                    PhoneOrientation.VERTICAL -> "Screen facing driver, top forward"
+                    PhoneOrientation.HORIZONTAL -> "Screen facing up, top forward"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -322,13 +395,13 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 )
 
                 HelpItem(
-                    title = "Elapsed Time",
-                    description = "Duration of the current trip."
+                    title = "Phone Orientation",
+                    description = "Choose how your phone is mounted:\n• Vertical: Screen facing driver, top pointing forward (dashboard/windshield mount)\n• Horizontal: Screen facing up, top pointing forward (cup holder/flat mount)"
                 )
 
                 HelpItem(
                     title = "How It Works",
-                    description = "The app uses your phone's motion sensors to detect acceleration changes (jerk) in three directions. It tracks the 10 largest events in each direction during your trip. Make sure your phone is securely mounted and oriented consistently for best results."
+                    description = "The app uses your phone's motion sensors to detect acceleration changes (jerk) in three directions. Mount the phone in portrait mode with the top pointing forward. Select the matching orientation before starting a trip."
                 )
 
                 Button(

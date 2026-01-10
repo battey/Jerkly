@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jerkly.detector.processing.CoordinateTransformer
 import com.jerkly.detector.processing.DirectionalJerkProcessor
+import com.jerkly.detector.processing.PhoneOrientation
 import com.jerkly.detector.processing.TopJerkTracker
 import com.jerkly.detector.sensors.SensorRepository
 import kotlinx.coroutines.Job
@@ -26,6 +27,15 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     private var processingJob: Job? = null
     private var lastUpdateTimestamp: Long = 0L
     private val uiUpdateThrottleMs = 100L // 10Hz
+    private var hasStartedRecording: Boolean = false
+
+    /**
+     * Set phone orientation for coordinate transformation
+     */
+    fun setPhoneOrientation(orientation: PhoneOrientation) {
+        coordinateTransformer.orientation = orientation
+        _uiState.update { it.copy(phoneOrientation = orientation) }
+    }
 
     /**
      * Start trip monitoring
@@ -37,6 +47,7 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
         coordinateTransformer.updateGravity(0f, 0f, 0f) // Reset
         directionalJerkProcessor.reset()
         topJerkTracker.reset()
+        hasStartedRecording = false
 
         val startTime = System.nanoTime()
         lastUpdateTimestamp = startTime
@@ -100,8 +111,19 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
             currentTimeNs
         )
 
-        // Track top jerks with consistent timestamp
-        topJerkTracker.recordJerk(jerk, currentTimeNs)
+        // Only record jerks after gravity is calibrated
+        // When calibration completes, reset the jerk processor to start fresh
+        // with valid coordinate data (avoids spike from coordinate system transition)
+        if (coordinateTransformer.isCalibrated()) {
+            if (!hasStartedRecording) {
+                // First calibrated sample: reset jerk processor to avoid transition spike
+                directionalJerkProcessor.reset()
+                hasStartedRecording = true
+            } else {
+                // Now recording with stable coordinates
+                topJerkTracker.recordJerk(jerk, currentTimeNs)
+            }
+        }
 
         // Throttle UI updates
         val timeSinceLastUpdate = (currentTimeNs - lastUpdateTimestamp) / 1_000_000L

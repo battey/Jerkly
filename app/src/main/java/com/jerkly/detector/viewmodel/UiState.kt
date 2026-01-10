@@ -1,5 +1,6 @@
 package com.jerkly.detector.viewmodel
 
+import com.jerkly.detector.processing.PhoneOrientation
 import com.jerkly.detector.processing.TopJerkTracker
 
 /**
@@ -12,7 +13,8 @@ data class UiState(
     val topVerticalJerks: List<TopJerkTracker.JerkEvent> = emptyList(),
     val topLongitudinalJerks: List<TopJerkTracker.JerkEvent> = emptyList(),
     val topLateralJerks: List<TopJerkTracker.JerkEvent> = emptyList(),
-    val isGravityCalibrated: Boolean = false
+    val isGravityCalibrated: Boolean = false,
+    val phoneOrientation: PhoneOrientation = PhoneOrientation.VERTICAL
 ) {
     companion object {
         fun initial() = UiState()
