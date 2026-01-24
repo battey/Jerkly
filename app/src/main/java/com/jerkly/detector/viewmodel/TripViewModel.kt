@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.jerkly.detector.processing.CoordinateTransformer
 import com.jerkly.detector.processing.DirectionalJerkProcessor
 import com.jerkly.detector.processing.PhoneOrientation
+import com.jerkly.detector.processing.SteadyStateDetector
 import com.jerkly.detector.processing.TopJerkTracker
 import com.jerkly.detector.sensors.SensorRepository
 import kotlinx.coroutines.Job
@@ -20,6 +21,7 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     private val coordinateTransformer = CoordinateTransformer()
     private val directionalJerkProcessor = DirectionalJerkProcessor()
     private val topJerkTracker = TopJerkTracker()
+    private val steadyStateDetector = SteadyStateDetector()
 
     private val _uiState = MutableStateFlow(UiState.initial())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -28,6 +30,7 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     private var lastUpdateTimestamp: Long = 0L
     private val uiUpdateThrottleMs = 100L // 10Hz
     private var hasStartedRecording: Boolean = false
+    private var isSystemStable: Boolean = false
 
     /**
      * Set phone orientation for coordinate transformation
@@ -35,6 +38,14 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     fun setPhoneOrientation(orientation: PhoneOrientation) {
         coordinateTransformer.orientation = orientation
         _uiState.update { it.copy(phoneOrientation = orientation) }
+    }
+
+    /**
+     * Set measurement mode (Trip or Continuous)
+     */
+    fun setMeasurementMode(mode: MeasurementMode) {
+        topJerkTracker.mode = mode
+        _uiState.update { it.copy(measurementMode = mode) }
     }
 
     /**
@@ -47,7 +58,9 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
         coordinateTransformer.updateGravity(0f, 0f, 0f) // Reset
         directionalJerkProcessor.reset()
         topJerkTracker.reset()
+        steadyStateDetector.reset()
         hasStartedRecording = false
+        isSystemStable = false
 
         val startTime = System.nanoTime()
         lastUpdateTimestamp = startTime
@@ -58,7 +71,9 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
                 tripStartTimestampNs = startTime,
                 topVerticalJerks = emptyList(),
                 topLongitudinalJerks = emptyList(),
-                topLateralJerks = emptyList()
+                topLateralJerks = emptyList(),
+                isSystemStable = false,
+                steadyStateMessage = "Calibrating sensors..."
             ) 
         }
 
@@ -111,17 +126,25 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
             currentTimeNs
         )
 
-        // Only record jerks after gravity is calibrated
-        // When calibration completes, reset the jerk processor to start fresh
-        // with valid coordinate data (avoids spike from coordinate system transition)
+        // Only record jerks after gravity is calibrated AND system is stable
         if (coordinateTransformer.isCalibrated()) {
             if (!hasStartedRecording) {
                 // First calibrated sample: reset jerk processor to avoid transition spike
                 directionalJerkProcessor.reset()
                 hasStartedRecording = true
+            } else if (!isSystemStable) {
+                // Check for steady state using variance-based detection
+                isSystemStable = steadyStateDetector.addSample(jerk)
+                if (isSystemStable) {
+                    // System just became stable - reset jerk processor to start fresh
+                    directionalJerkProcessor.reset()
+                }
             } else {
-                // Now recording with stable coordinates
+                // System is stable - now recording
                 topJerkTracker.recordJerk(jerk, currentTimeNs)
+                
+                // Prune old events in continuous mode
+                topJerkTracker.pruneOldEvents(currentTimeNs)
             }
         }
 
@@ -141,15 +164,23 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
             (currentTimestampNs - _uiState.value.tripStartTimestampNs) / 1_000_000_000L
         } else 0L
 
+        // Determine status message based on current state
+        val statusMessage = when {
+            !coordinateTransformer.isCalibrated() -> "Calibrating sensors..."
+            !isSystemStable -> steadyStateDetector.getStatusMessage()
+            else -> null
+        }
+
         _uiState.update { state ->
             state.copy(
                 elapsedSeconds = elapsedSeconds,
                 topVerticalJerks = topJerkTracker.getTopVertical(),
                 topLongitudinalJerks = topJerkTracker.getTopLongitudinal(),
                 topLateralJerks = topJerkTracker.getTopLateral(),
-                isGravityCalibrated = coordinateTransformer.isCalibrated()
+                isGravityCalibrated = coordinateTransformer.isCalibrated(),
+                isSystemStable = isSystemStable,
+                steadyStateMessage = statusMessage
             )
         }
     }
 }
-

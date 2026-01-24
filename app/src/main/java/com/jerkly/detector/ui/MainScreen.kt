@@ -22,6 +22,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jerkly.detector.processing.PhoneOrientation
 import com.jerkly.detector.processing.TopJerkTracker
+import com.jerkly.detector.viewmodel.MeasurementMode
 import com.jerkly.detector.viewmodel.TripViewModel
 import com.jerkly.detector.viewmodel.UiState
 import java.util.concurrent.TimeUnit
@@ -58,6 +59,15 @@ fun MainScreen(
                 OrientationSelector(
                     selectedOrientation = uiState.phoneOrientation,
                     onOrientationSelected = { viewModel.setPhoneOrientation(it) },
+                    enabled = !uiState.isRunning
+                )
+            }
+
+            // Mode Selector
+            item {
+                ModeSelector(
+                    selectedMode = uiState.measurementMode,
+                    onModeSelected = { viewModel.setMeasurementMode(it) },
                     enabled = !uiState.isRunning
                 )
             }
@@ -110,8 +120,8 @@ fun MainScreen(
                 }
             }
 
-            // Gravity calibration status
-            if (!uiState.isGravityCalibrated && uiState.isRunning) {
+            // Status message (calibration or stabilization)
+            if (uiState.steadyStateMessage != null && uiState.isRunning) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -120,7 +130,7 @@ fun MainScreen(
                         )
                     ) {
                         Text(
-                            text = "Calibrating sensors...",
+                            text = uiState.steadyStateMessage!!,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -133,7 +143,10 @@ fun MainScreen(
             item {
                 JerkListSection(
                     title = "Top 10 Longitudinal Jerks",
-                    subtitle = "Hard braking, jack-rabbit starts",
+                    subtitle = if (uiState.measurementMode == MeasurementMode.CONTINUOUS) 
+                        "Hard braking, jack-rabbit starts (last 60s)" 
+                    else 
+                        "Hard braking, jack-rabbit starts",
                     jerks = uiState.topLongitudinalJerks,
                     tripStartTimestampNs = uiState.tripStartTimestampNs,
                     currentElapsedSeconds = uiState.elapsedSeconds
@@ -144,7 +157,10 @@ fun MainScreen(
             item {
                 JerkListSection(
                     title = "Top 10 Lateral Jerks",
-                    subtitle = "Hard cornering",
+                    subtitle = if (uiState.measurementMode == MeasurementMode.CONTINUOUS) 
+                        "Hard cornering (last 60s)" 
+                    else 
+                        "Hard cornering",
                     jerks = uiState.topLateralJerks,
                     tripStartTimestampNs = uiState.tripStartTimestampNs,
                     currentElapsedSeconds = uiState.elapsedSeconds
@@ -155,7 +171,10 @@ fun MainScreen(
             item {
                 JerkListSection(
                     title = "Top 10 Vertical Jerks",
-                    subtitle = "Potholes, speed bumps",
+                    subtitle = if (uiState.measurementMode == MeasurementMode.CONTINUOUS) 
+                        "Potholes, speed bumps (last 60s)" 
+                    else 
+                        "Potholes, speed bumps",
                     jerks = uiState.topVerticalJerks,
                     tripStartTimestampNs = uiState.tripStartTimestampNs,
                     currentElapsedSeconds = uiState.elapsedSeconds
@@ -233,6 +252,68 @@ fun OrientationSelector(
                 text = when (selectedOrientation) {
                     PhoneOrientation.VERTICAL -> "Screen facing driver, top forward"
                     PhoneOrientation.HORIZONTAL -> "Screen facing up, top forward"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModeSelector(
+    selectedMode: MeasurementMode,
+    onModeSelected: (MeasurementMode) -> Unit,
+    enabled: Boolean
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Measurement Mode",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "How should jerks be tracked?",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedMode == MeasurementMode.TRIP,
+                    onClick = { onModeSelected(MeasurementMode.TRIP) },
+                    label = { Text("Trip") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = selectedMode == MeasurementMode.CONTINUOUS,
+                    onClick = { onModeSelected(MeasurementMode.CONTINUOUS) },
+                    label = { Text("Continuous") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = when (selectedMode) {
+                    MeasurementMode.TRIP -> "Track top 10 jerks for entire trip"
+                    MeasurementMode.CONTINUOUS -> "Track top 10 jerks from last 60 seconds"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -376,6 +457,11 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 HelpItem(
                     title = "Start/Stop Trip",
                     description = "Tap to begin or end a trip. The app monitors motion while running."
+                )
+
+                HelpItem(
+                    title = "Measurement Mode",
+                    description = "Trip mode tracks the top 10 jerks for the entire trip. Continuous mode shows only the top 10 jerks from the last 60 seconds."
                 )
 
                 HelpItem(

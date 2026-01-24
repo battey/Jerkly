@@ -1,13 +1,25 @@
 package com.jerkly.detector.processing
 
+import com.jerkly.detector.viewmodel.MeasurementMode
+
 /**
- * Tracks the top 10 largest jerk events in each direction
+ * Tracks the top 10 largest jerk events in each direction.
+ * Supports two modes:
+ * - TRIP: Tracks top 10 across entire trip (no time-based pruning)
+ * - CONTINUOUS: Tracks top 10 from the last 60 seconds only
  */
 class TopJerkTracker {
     private val topVertical = mutableListOf<JerkEvent>()
     private val topLongitudinal = mutableListOf<JerkEvent>()
     private val topLateral = mutableListOf<JerkEvent>()
     private val maxEvents = 10
+    
+    var mode: MeasurementMode = MeasurementMode.TRIP
+    
+    companion object {
+        /** Window duration for continuous mode (60 seconds in nanoseconds) */
+        const val CONTINUOUS_WINDOW_NS = 60_000_000_000L
+    }
 
     data class JerkEvent(
         val timestampNs: Long,
@@ -52,6 +64,19 @@ class TopJerkTracker {
             list.removeAt(maxEvents)
         }
     }
+    
+    /**
+     * Prune events older than the continuous window.
+     * Call this periodically when in CONTINUOUS mode.
+     */
+    fun pruneOldEvents(currentTimestampNs: Long) {
+        if (mode != MeasurementMode.CONTINUOUS) return
+        
+        val cutoffTime = currentTimestampNs - CONTINUOUS_WINDOW_NS
+        topVertical.removeAll { it.timestampNs < cutoffTime }
+        topLongitudinal.removeAll { it.timestampNs < cutoffTime }
+        topLateral.removeAll { it.timestampNs < cutoffTime }
+    }
 
     fun getTopVertical(): List<JerkEvent> = topVertical.toList()
     fun getTopLongitudinal(): List<JerkEvent> = topLongitudinal.toList()
@@ -63,4 +88,3 @@ class TopJerkTracker {
         topLateral.clear()
     }
 }
-
